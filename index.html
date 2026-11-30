@@ -2,144 +2,200 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Игра жизнь Конвея</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  body {
+  :root {
+    /* Фолбэки — совпадают с текущей тёмной палитрой */
+    --bg:        #1e1e2e;
+    --bg-panel:  #313244;
+    --bg-canvas: #11111b;
+    --fg:        #cdd6f4;
+    --fg-dim:    #a6adc8;
+    --border:    #45475a;
+    --border-2:  #585b70;
+    --accent:    #89b4fa;
+    --accent-h:  #a6c8ff;
+    --accent-a:  #74a0e0;
+    --gold:      #ffd700;
+    --stable-h:  env(safe-area-inset-top, 0px);
+    --stable-b:  env(safe-area-inset-bottom, 0px);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
     margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  body {
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-    background: #1e1e2e;
-    color: #cdd6f4;
-    font-family: system-ui, sans-serif;
-    padding: 10px;
-    box-sizing: border-box;
+    padding:
+      calc(8px + var(--stable-h))
+      max(8px, env(safe-area-inset-right, 0px))
+      calc(8px + var(--stable-b))
+      max(8px, env(safe-area-inset-left, 0px));
   }
-  h1 { font-size: 1.3rem; font-weight: 500; margin: 8px 0 8px; }
 
-  /* ---------- Статистика сверху ---------- */
+  /* Telegram сообщает стабильную высоту через CSS-переменную */
+  body.tg-ready {
+    min-height: var(--tg-viewport-stable-height, 100dvh);
+  }
+
+  h1 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin: 4px 0 8px;
+    text-align: center;
+  }
+
+  /* ---------- Статистика ---------- */
   .stats {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
     justify-content: center;
     align-items: stretch;
-    margin-bottom: 10px;
-    max-width: 100%;
+    margin-bottom: 8px;
+    width: 100%;
   }
   .stat {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 6px 12px;
-    background: #313244;
-    border: 1px solid #45475a;
+    padding: 5px 8px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
     border-radius: 6px;
-    min-width: 84px;
+    min-width: 68px;
+    flex: 0 1 auto;
   }
   .stat .label {
-    font-size: 0.72rem;
-    color: #a6adc8;
+    font-size: 0.66rem;
+    color: var(--fg-dim);
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
   .stat .value {
-    font-size: 1.05rem;
+    font-size: 0.98rem;
     font-weight: 600;
-    color: #cdd6f4;
+    color: var(--fg);
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
   }
-  .stat .value.crown { color: #ffd700; }
+  .stat .value.crown { color: var(--gold); }
 
-  .stat-action { padding: 0; min-width: 0; border-color: #89b4fa; }
+  .stat-action { padding: 0; min-width: 0; border-color: var(--accent); }
   .stat-action button {
     height: 100%;
-    padding: 10px 18px;
-    font-size: 0.95rem;
-    font-weight: 600;
+    padding: 9px 14px;
+    font-size: 0.9rem;
+    font-weight: 700;
     border: none;
     border-radius: 6px;
-    background: #89b4fa;
+    background: var(--accent);
     color: #1e1e2e;
     cursor: pointer;
     transition: background 0.15s;
+    touch-action: manipulation;
   }
-  .stat-action button:hover { background: #a6c8ff; }
-  .stat-action button:active { background: #74a0e0; }
+  .stat-action button:hover,
+  .stat-action button:active { background: var(--accent-h); }
 
+  /* ---------- Канвас ---------- */
   canvas {
-    background: #11111b;
-    border: 1px solid #45475a;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border);
     border-radius: 4px;
     cursor: crosshair;
     display: block;
+    touch-action: none;      /* важно: иначе палец будет скроллить страницу */
+    max-width: 100%;
   }
+
+  /* ---------- Кнопки ---------- */
   .controls {
     display: flex;
-    gap: 8px;
-    margin-top: 12px;
+    gap: 6px;
+    margin-top: 10px;
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;
+    width: 100%;
   }
   button {
-    padding: 8px 16px;
-    font-size: 0.95rem;
-    border: 1px solid #585b70;
+    padding: 9px 13px;
+    font-size: 0.88rem;
+    border: 1px solid var(--border-2);
     border-radius: 6px;
-    background: #313244;
-    color: #cdd6f4;
+    background: var(--bg-panel);
+    color: var(--fg);
     cursor: pointer;
     transition: background 0.15s;
+    touch-action: manipulation;
+    min-height: 38px;
   }
-  button:hover { background: #45475a; }
-  button:active { background: #585b70; }
+  button:hover, button:active { background: var(--border); }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
-  button:disabled:hover { background: #313244; }
+  button:disabled:hover { background: var(--bg-panel); }
+
   .toggle {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.95rem;
-    color: #cdd6f4;
+    font-size: 0.85rem;
+    color: var(--fg);
     cursor: pointer;
     user-select: none;
-    padding: 8px 12px;
-    border: 1px solid #585b70;
+    padding: 7px 10px;
+    border: 1px solid var(--border-2);
     border-radius: 6px;
-    background: #313244;
+    background: var(--bg-panel);
+    min-height: 38px;
   }
-  .toggle:hover { background: #45475a; }
+  .toggle:hover, .toggle:active { background: var(--border); }
   .toggle input { cursor: pointer; accent-color: #a6e3a1; }
-  .toggle input[type="range"] { accent-color: #89b4fa; width: 110px; }
+  .toggle input[type="range"] { accent-color: var(--accent); width: 90px; }
   .zoom-label {
-    min-width: 42px;
+    min-width: 38px;
     text-align: right;
     font-variant-numeric: tabular-nums;
-    font-size: 0.85rem;
-    color: #a6adc8;
+    font-size: 0.8rem;
+    color: var(--fg-dim);
   }
+
   .info {
-    margin-top: 8px;
-    font-size: 0.85rem;
-    color: #a6adc8;
+    margin-top: 6px;
+    font-size: 0.78rem;
+    color: var(--fg-dim);
     text-align: center;
-    line-height: 1.5;
-    margin-bottom: 12px;
+    line-height: 1.45;
+    margin-bottom: 8px;
+    max-width: 720px;
   }
   .info kbd {
     font-family: ui-monospace, monospace;
-    font-size: 0.78rem;
-    background: #313244;
-    border: 1px solid #585b70;
+    font-size: 0.72rem;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-2);
     border-radius: 3px;
-    padding: 1px 5px;
-    color: #cdd6f4;
+    padding: 1px 4px;
+    color: var(--fg);
   }
 
   /* ---------- Тултип ---------- */
@@ -147,11 +203,11 @@
     position: fixed;
     pointer-events: none;
     padding: 6px 10px;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     line-height: 1.35;
-    background: #313244;
-    color: #cdd6f4;
-    border: 1px solid #585b70;
+    background: var(--bg-panel);
+    color: var(--fg);
+    border: 1px solid var(--border-2);
     border-radius: 6px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
     opacity: 0;
@@ -171,30 +227,30 @@
   #tooltip .title { white-space: nowrap; }
   #tooltip .reason {
     margin-top: 3px;
-    font-size: 0.76rem;
-    color: #a6adc8;
+    font-size: 0.74rem;
+    color: var(--fg-dim);
     white-space: normal;
   }
 
-  /* ---------- Тост о стабилизации ---------- */
+  /* ---------- Тост ---------- */
   #toast {
     position: fixed;
-    top: 16px;
+    top: calc(12px + var(--stable-h));
     left: 50%;
     transform: translateX(-50%) translateY(-20px);
-    background: #313244;
-    color: #cdd6f4;
-    border: 1px solid #89b4fa;
-    border-left: 4px solid #89b4fa;
+    background: var(--bg-panel);
+    color: var(--fg);
+    border: 1px solid var(--accent);
+    border-left: 4px solid var(--accent);
     border-radius: 8px;
-    padding: 12px 18px;
-    font-size: 0.95rem;
+    padding: 10px 14px;
+    font-size: 0.9rem;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.25s, transform 0.25s;
     z-index: 2000;
-    max-width: 90vw;
+    max-width: calc(100vw - 24px);
     text-align: center;
   }
   #toast.visible {
@@ -205,10 +261,39 @@
   #toast .toast-close {
     margin-left: 10px;
     cursor: pointer;
-    color: #a6adc8;
+    color: var(--fg-dim);
     font-weight: 700;
+    padding: 4px;
   }
-  #toast .toast-close:hover { color: #cdd6f4; }
+  #toast .toast-close:hover { color: var(--fg); }
+
+  /* ---------- Светлая тема Telegram ---------- */
+  body.theme-light {
+    --bg:        var(--tg-theme-secondary-bg-color, #f5f5f5);
+    --bg-panel:  var(--tg-theme-bg-color, #ffffff);
+    --bg-canvas: #eaeaea;
+    --fg:        var(--tg-theme-text-color, #1a1a1a);
+    --fg-dim:    #6b6b6b;
+    --border:    #d0d0d0;
+    --border-2:  #b8b8b8;
+    --accent:    var(--tg-theme-button-color, #007aff);
+    --accent-h:  #3399ff;
+    --accent-a:  #0066cc;
+  }
+
+  /* ---------- Узкие экраны ---------- */
+  @media (max-width: 480px) {
+    h1 { font-size: 1rem; margin: 2px 0 6px; }
+    .stat { min-width: 58px; padding: 4px 6px; }
+    .stat .label { font-size: 0.6rem; }
+    .stat .value { font-size: 0.88rem; }
+    .stat-action button { padding: 8px 11px; font-size: 0.85rem; }
+    button { padding: 8px 10px; font-size: 0.82rem; min-height: 36px; }
+    .toggle { font-size: 0.8rem; padding: 6px 8px; min-height: 36px; }
+    .toggle input[type="range"] { width: 70px; }
+    .info { font-size: 0.72rem; }
+    .info .desktop-only { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -247,8 +332,10 @@
 <div class="info">
   Клик по клетке — поставить/убрать жизнь. Правый клик — легенда с причиной.<br>
   👶 зелёная — новорождённая выживет · 👶 красная — родилась и умрёт · 👑 — самая старая клетка.<br>
-  <kbd>Space</kbd> старт/пауза · <kbd>N</kbd>/<kbd>→</kbd> ход · <kbd>C</kbd> очистить · <kbd>R</kbd> рандом · <kbd>T</kbd> торическая<br>
-  <kbd>+</kbd>/<kbd>−</kbd> масштаб · <kbd>0</kbd> вписать
+  <span class="desktop-only">
+    <kbd>Space</kbd> старт/пауза · <kbd>N</kbd>/<kbd>→</kbd> ход · <kbd>C</kbd> очистить · <kbd>R</kbd> рандом · <kbd>T</kbd> торическая<br>
+    <kbd>+</kbd>/<kbd>−</kbd> масштаб · <kbd>0</kbd> вписать
+  </span>
 </div>
 
 <div id="tooltip"></div>
@@ -256,6 +343,58 @@
 
 <script>
 (() => {
+  // ---------- Telegram Mini App ----------
+  const tg = window.Telegram?.WebApp;
+  const isTelegram = !!(tg && tg.initData !== undefined);
+
+  if (isTelegram) {
+    try {
+      tg.ready();
+      tg.expand();
+      // Стабильная высота — кладём в CSS-переменную, чтобы body не прыгал
+      const applyViewport = () => {
+        if (tg.viewportStableHeight) {
+          document.documentElement.style.setProperty(
+            '--tg-viewport-stable-height', tg.viewportStableHeight + 'px'
+          );
+          document.body.classList.add('tg-ready');
+        }
+      };
+      applyViewport();
+      tg.onEvent('viewportChanged', () => {
+        applyViewport();
+        // Пересчитываем канвас под новый размер
+        applyCanvasSize();
+        draw();
+      });
+
+      // Тема
+      const applyTheme = () => {
+        const p = tg.themeParams || {};
+        document.documentElement.style.setProperty('--tg-theme-bg-color', p.bg_color || '#ffffff');
+        document.documentElement.style.setProperty('--tg-theme-secondary-bg-color', p.secondary_bg_color || '#f5f5f5');
+        document.documentElement.style.setProperty('--tg-theme-text-color', p.text_color || '#1a1a1a');
+        document.documentElement.style.setProperty('--tg-theme-button-color', p.button_color || '#007aff');
+        document.body.classList.toggle('theme-light', tg.colorScheme === 'light');
+      };
+      applyTheme();
+      tg.onEvent('themeChanged', applyTheme);
+
+      // Кнопка «назад» в Telegram — вешаем на закрытие приложения (опционально)
+      // tg.BackButton.hide();
+
+      // Haptic helper
+      window.__haptic = (style = 'light') => {
+        try { tg.HapticFeedback.impactOccurred(style); } catch (e) {}
+      };
+    } catch (e) {
+      console.warn('Telegram WebApp init error', e);
+    }
+  }
+
+  const haptic = window.__haptic || (() => {});
+
+  // ---------- Константы ----------
   const COLS = 50, ROWS = 50, DELAY = 120;
   const EMOJI_NEWBORN = '👶';
   const EMOJI_MALE    = '👨';
@@ -270,7 +409,9 @@
   const TINT_ELDER       = 'rgba(255, 215, 0, 0.9)';
   const NEWBORN_SCALE = 0.6;
 
-  const CELL_MIN = 12;
+  // На телефоне 12px × 50 = 600px не влезет в ~360px ширины,
+  // поэтому CELL_MIN снижен до 8, а при zoom=1 берётся fit по ширине/высоте.
+  const CELL_MIN = 8;
   const CELL_MAX = 40;
 
   const canvas = document.getElementById('board');
@@ -297,14 +438,11 @@
   const bgCanvas = document.createElement('canvas');
   const bgCtx = bgCanvas.getContext('2d');
 
-  // ---------- Zobrist-хэш для обнаружения стабилизации ----------
+  // ---------- Zobrist ----------
   const ZOBRIST = new Uint32Array(ROWS * COLS);
   for (let i = 0; i < ZOBRIST.length; i++) {
     ZOBRIST[i] = (Math.random() * 0x100000000) >>> 0;
   }
-
-  // hash -> { gen, snapshot } — snapshot нужен для контрольного сравнения
-  // при коллизии хэша (редко, но защищаемся).
   const hashHistory = new Map();
   let stabilized = false;
 
@@ -318,7 +456,7 @@
     if (closable) {
       t.querySelector('.toast-close').addEventListener('click', () => {
         t.classList.remove('visible');
-      });
+      }, { once: true });
     }
     t.classList.add('visible');
     clearTimeout(toastTimer);
@@ -347,7 +485,6 @@
     return n;
   }
 
-  // Хэш + население за один проход. Хэшируем только факт «жива» (без пола/stage).
   function computeHashAndPop(g) {
     let h = 0, pop = 0;
     for (let r = 0; r < ROWS; r++) {
@@ -363,7 +500,6 @@
     return { h: h >>> 0, pop };
   }
 
-  // Снимок «жива/мертва» для контрольного сравнения при коллизии.
   function snapshotOf(g) {
     const snap = new Uint8Array(ROWS * COLS);
     for (let r = 0; r < ROWS; r++) {
@@ -384,7 +520,6 @@
     return true;
   }
 
-  // Сброс истории стабилизации: очищаем и фиксируем текущее состояние как отправное.
   function resetStability() {
     hashHistory.clear();
     stabilized = false;
@@ -392,10 +527,13 @@
     hashHistory.set(h, { gen: generation, snapshot: snapshotOf(grid) });
   }
 
-  // ---------- Адаптивность + масштаб ----------
+  // ---------- Адаптивность ----------
   function computeFitCell() {
-    const availW = window.innerWidth  - 40;
-    const availH = window.innerHeight - 330;
+    // На мобилке ширина важнее: высоту под канвас считаем как остаток от viewport.
+    const availW = (window.innerWidth  || 360) - 24;
+    // Отступы под h1 + stats + controls + info ≈ 230px на десктопе,
+    // на телефоне — примерно 260–300px (кнопки в 2–3 строки). Берём 280.
+    const availH = (window.innerHeight || 640) - 280;
     const byW = Math.floor(availW / COLS);
     const byH = Math.floor(availH / ROWS);
     return Math.max(4, Math.min(byW, byH));
@@ -404,7 +542,7 @@
   function applyCanvasSize() {
     const fit = computeFitCell();
     const base = Math.max(CELL_MIN, fit);
-    CELL = Math.max(6, Math.min(CELL_MAX, Math.round(base * zoom)));
+    CELL = Math.max(4, Math.min(CELL_MAX, Math.round(base * zoom)));
 
     const w = COLS * CELL, h = ROWS * CELL;
     canvas.width  = w;
@@ -419,6 +557,7 @@
     const w = COLS * CELL, h = ROWS * CELL;
     bgCanvas.width = w;
     bgCanvas.height = h;
+    // Фон канваса всегда тёмный — эмодзи и цвета подсветки рассчитаны на него.
     bgCtx.fillStyle = '#11111b';
     bgCtx.fillRect(0, 0, w, h);
 
@@ -446,10 +585,9 @@
     draw();
   }
 
-  // ---------- Отрисовка + статистика ----------
+  // ---------- Отрисовка ----------
   function draw() {
     ctx.drawImage(bgCanvas, 0, 0);
-
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -504,7 +642,6 @@
         for (let c = 0; c < COLS; c++) {
           const cell = grid[r][c];
           if (!cell || cell.age !== maxAge) continue;
-
           const x = c * CELL + CELL / 2;
           const y = r * CELL + CELL / 2;
 
@@ -565,13 +702,11 @@
     grid = next;
     generation++;
 
-    // Обнаружение стабилизации: хэш + население за один проход
     const { h, pop } = computeHashAndPop(grid);
 
     if (!stabilized) {
       const prev = hashHistory.get(h);
       if (prev) {
-        // Подозрение на цикл. Контрольное сравнение снимков — защита от коллизии.
         const snap = snapshotOf(grid);
         if (snapshotsEqual(prev.snapshot, snap)) {
           stabilized = true;
@@ -585,14 +720,12 @@
             msg = `Система стабилизировалась на ходу ${prev.gen} — цикл длиной ${period}`;
           }
           pause();
+          haptic('medium');
           showToast(msg);
         } else {
-          // Коллизия хэша (крайне редко). Обновляем запись на актуальную.
           hashHistory.set(h, { gen: generation, snapshot: snap });
         }
       } else {
-        // Снимок делаем только при добавлении — это редкие O(N²) выделения,
-        // но зато поиск коллизии не требует пересчёта снимка на каждом шаге.
         hashHistory.set(h, { gen: generation, snapshot: snapshotOf(grid) });
       }
     }
@@ -606,6 +739,7 @@
     running = true;
     toggleBtn.textContent = 'Пауза';
     stepBtn.disabled = true;
+    haptic('light');
     timer = setInterval(step, DELAY);
   }
   function pause() {
@@ -614,6 +748,7 @@
     stepBtn.disabled = false;
     clearInterval(timer);
     timer = null;
+    haptic('light');
   }
 
   toggleBtn.addEventListener('click', () => {
@@ -655,7 +790,6 @@
 
   document.getElementById('toroidalChk').addEventListener('change', (e) => {
     toroidal = e.target.checked;
-    // Смена топологии меняет эволюцию — старая история неактуальна.
     resetStability();
   });
 
@@ -666,7 +800,7 @@
     setZoom(1);
   });
 
-  // ---------- Клавиатурные шорткаты ----------
+  // ---------- Шорткаты (работают только на десктопе) ----------
   window.addEventListener('keydown', (e) => {
     const tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
@@ -725,7 +859,7 @@
     return { c: Math.floor(x / CELL), r: Math.floor(y / CELL) };
   }
 
-  // ---------- Легенда с причиной ----------
+  // ---------- Легенда ----------
   function cellLegend(r, c) {
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
     const cell = grid[r][c];
@@ -811,8 +945,9 @@
     tooltip.classList.remove('visible');
   }
 
-  // ---------- Рисование мышью ----------
+  // ---------- Рисование мышью / пальцем ----------
   let painting = false, paintValue = 1;
+  let touchMoved = false;
 
   function setCell(r, c, value) {
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
@@ -825,42 +960,101 @@
     }
   }
 
-  canvas.addEventListener('mousedown', (e) => {
+  function onPointerDown(e) {
     if (e.button === 2) {
+      // правый клик — легенда (только на десктопе; на телефоне будет long-press ниже)
       e.preventDefault();
       const { r, c } = cellFromEvent(e);
       const legend = cellLegend(r, c);
       if (legend) showTooltip(e, legend);
       return;
     }
-    if (e.button !== 0) return;
+    if (e.button !== undefined && e.button !== 0) return;
     const { r, c } = cellFromEvent(e);
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
     hideTooltip();
     painting = true;
     paintValue = grid[r][c] ? 0 : 1;
-    // Ручное изменение сбрасывает историю стабилизации (один раз на жест).
     stabilized = false;
     hashHistory.clear();
     setCell(r, c, paintValue);
     draw();
-  });
+  }
 
-  canvas.addEventListener('mousemove', (e) => {
+  function onPointerMove(e) {
     if (tooltip.classList.contains('visible')) moveTooltip(e);
     if (!painting) return;
     const { r, c } = cellFromEvent(e);
     setCell(r, c, paintValue);
     draw();
-  });
+  }
 
-  window.addEventListener('mouseup', () => {
+  function onPointerUp() {
     if (painting) {
       painting = false;
-      // Фиксируем новое состояние как отправное для поиска цикла.
       resetStability();
     }
+  }
+
+  canvas.addEventListener('mousedown', onPointerDown);
+  canvas.addEventListener('mousemove', onPointerMove);
+  window.addEventListener('mouseup', onPointerUp);
+
+  // Тач: предпочитаем Pointer Events, но с fallback на touch, если pointer не сработал
+  if (window.PointerEvent) {
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return; // mouse уже обработан выше
+      onPointerDown(e);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') return;
+      if (painting) {
+        e.preventDefault();
+        onPointerMove(e);
+      }
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse') return;
+      onPointerUp();
+    });
+    canvas.addEventListener('pointercancel', (e) => {
+      if (e.pointerType === 'mouse') return;
+      onPointerUp();
+    });
+  }
+
+  // Long-press (500 мс) — показать легенду на телефоне
+  let longPressTimer = null;
+  let longPressFired = false;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    longPressFired = false;
+    longPressTimer = setTimeout(() => {
+      longPressFired = true;
+      // Отменяем рисование и показываем легенду
+      if (painting) {
+        painting = false;
+        // откатить? Нет — клетка уже могла измениться. Просто фиксируем состояние.
+        resetStability();
+      }
+      const { r, c } = cellFromEvent(e);
+      const legend = cellLegend(r, c);
+      if (legend) showTooltip(e, legend);
+      haptic('medium');
+    }, 500);
   });
+  const cancelLongPress = () => {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
+  };
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') return;
+    // Если палец ушёл — отменяем long-press
+    cancelLongPress();
+  });
+  canvas.addEventListener('pointerup', cancelLongPress);
+  canvas.addEventListener('pointercancel', cancelLongPress);
+
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mouseleave', hideTooltip);
   window.addEventListener('mousedown', (e) => { if (e.target !== canvas) hideTooltip(); });
