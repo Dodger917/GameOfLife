@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Игра жизнь Конвея</title>
+<style>
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    background: #1e1e2e;
+    color: #cdd6f4;
+    font-family: system-ui, sans-serif;
+    padding: 10px;
+    box-sizing: border-box;
+  }
+  h1 { font-size: 1.3rem; font-weight: 500; margin: 8px 0 8px; }
+
+  /* ---------- Статистика сверху ---------- */
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    align-items: stretch;
+    margin-bottom: 10px;
+    max-width: 100%;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 12px;
+    background: #313244;
+    border: 1px solid #45475a;
+    border-radius: 6px;
+    min-width: 84px;
+  }
+  .stat .label {
+    font-size: 0.72rem;
+    color: #a6adc8;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .stat .value {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #cdd6f4;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .stat .value.crown { color: #ffd700; }
+
+  .stat-action { padding: 0; min-width: 0; border-color: #89b4fa; }
+  .stat-action button {
+    height: 100%;
+    padding: 10px 18px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    border: none;
+    border-radius: 6px;
+    background: #89b4fa;
+    color: #1e1e2e;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .stat-action button:hover { background: #a6c8ff; }
+  .stat-action button:active { background: #74a0e0; }
+
+  canvas {
+    background: #11111b;
+    border: 1px solid #45475a;
+    border-radius: 4px;
+    cursor: crosshair;
+    display: block;
+  }
+  .controls {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+  }
+  button {
+    padding: 8px 16px;
+    font-size: 0.95rem;
+    border: 1px solid #585b70;
+    border-radius: 6px;
+    background: #313244;
+    color: #cdd6f4;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: #45475a; }
+  button:active { background: #585b70; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button:disabled:hover { background: #313244; }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.95rem;
+    color: #cdd6f4;
+    cursor: pointer;
+    user-select: none;
+    padding: 8px 12px;
+    border: 1px solid #585b70;
+    border-radius: 6px;
+    background: #313244;
+  }
+  .toggle:hover { background: #45475a; }
+  .toggle input { cursor: pointer; accent-color: #a6e3a1; }
+  .toggle input[type="range"] { accent-color: #89b4fa; width: 110px; }
+  .zoom-label {
+    min-width: 42px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.85rem;
+    color: #a6adc8;
+  }
+  .info {
+    margin-top: 8px;
+    font-size: 0.85rem;
+    color: #a6adc8;
+    text-align: center;
+    line-height: 1.5;
+    margin-bottom: 12px;
+  }
+  .info kbd {
+    font-family: ui-monospace, monospace;
+    font-size: 0.78rem;
+    background: #313244;
+    border: 1px solid #585b70;
+    border-radius: 3px;
+    padding: 1px 5px;
+    color: #cdd6f4;
+  }
+
+  /* ---------- Тултип ---------- */
+  #tooltip {
+    position: fixed;
+    pointer-events: none;
+    padding: 6px 10px;
+    font-size: 0.82rem;
+    line-height: 1.35;
+    background: #313244;
+    color: #cdd6f4;
+    border: 1px solid #585b70;
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    transition: opacity 0.1s;
+    z-index: 1000;
+    max-width: 280px;
+  }
+  #tooltip.visible { opacity: 1; }
+  #tooltip .badge {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  #tooltip .title { white-space: nowrap; }
+  #tooltip .reason {
+    margin-top: 3px;
+    font-size: 0.76rem;
+    color: #a6adc8;
+    white-space: normal;
+  }
+
+  /* ---------- Тост о стабилизации ---------- */
+  #toast {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-20px);
+    background: #313244;
+    color: #cdd6f4;
+    border: 1px solid #89b4fa;
+    border-left: 4px solid #89b4fa;
+    border-radius: 8px;
+    padding: 12px 18px;
+    font-size: 0.95rem;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s, transform 0.25s;
+    z-index: 2000;
+    max-width: 90vw;
+    text-align: center;
+  }
+  #toast.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+    pointer-events: auto;
+  }
+  #toast .toast-close {
+    margin-left: 10px;
+    cursor: pointer;
+    color: #a6adc8;
+    font-weight: 700;
+  }
+  #toast .toast-close:hover { color: #cdd6f4; }
+</style>
+</head>
+<body>
+
+<h1>Игра жизнь Конвея</h1>
+
+<div class="stats">
+  <div class="stat stat-action">
+    <button id="toggleBtn">Старт</button>
+  </div>
+  <div class="stat"><span class="label">Поколение</span><span class="value" id="gen">0</span></div>
+  <div class="stat"><span class="label">Популяция</span><span class="value" id="pop">0</span></div>
+  <div class="stat"><span class="label">Плотность</span><span class="value" id="dens">0.0%</span></div>
+  <div class="stat"><span class="label">Макс. возраст</span><span class="value crown" id="maxAge">0</span></div>
+  <div class="stat"><span class="label">Средний возраст</span><span class="value" id="avgAge">0.0</span></div>
+</div>
+
+<canvas id="board"></canvas>
+
+<div class="controls">
+  <button id="stepBtn">Следующий ход</button>
+  <button id="clearBtn">Очистить</button>
+  <button id="randomBtn">Случайное заполнение</button>
+  <label class="toggle">
+    <input type="checkbox" id="toroidalChk" checked>
+    Торическая сетка
+  </label>
+  <label class="toggle" title="Масштаб поля 50–200%">
+    Масштаб
+    <input type="range" id="zoomRange" min="50" max="200" value="100" step="10">
+    <span class="zoom-label" id="zoomLabel">100%</span>
+  </label>
+  <button id="fitBtn" title="Вписать поле в окно (сбросить масштаб)">Вписать</button>
+</div>
+
+<div class="info">
+  Клик по клетке — поставить/убрать жизнь. Правый клик — легенда с причиной.<br>
+  👶 зелёная — новорождённая выживет · 👶 красная — родилась и умрёт · 👑 — самая старая клетка.<br>
+  <kbd>Space</kbd> старт/пауза · <kbd>N</kbd>/<kbd>→</kbd> ход · <kbd>C</kbd> очистить · <kbd>R</kbd> рандом · <kbd>T</kbd> торическая<br>
+  <kbd>+</kbd>/<kbd>−</kbd> масштаб · <kbd>0</kbd> вписать
+</div>
+
+<div id="tooltip"></div>
+<div id="toast"></div>
+
+<script>
+(() => {
+  const COLS = 50, ROWS = 50, DELAY = 120;
+  const EMOJI_NEWBORN = '👶';
+  const EMOJI_MALE    = '👨';
+  const EMOJI_FEMALE  = '👩';
+  const EMOJI_DYING   = '👴';
+  const EMOJI_CROWN   = '👑';
+
+  const TINT_NEWBORN     = 'rgba(150, 255, 150, 0.55)';
+  const TINT_NEWBORN_DIE = 'rgba(255, 90, 90, 0.75)';
+  const TINT_DYING       = 'rgba(255, 120, 120, 0.55)';
+  const TINT_ADULT       = 'rgba(255, 220, 80, 0.55)';
+  const TINT_ELDER       = 'rgba(255, 215, 0, 0.9)';
+  const NEWBORN_SCALE = 0.6;
+
+  const CELL_MIN = 12;
+  const CELL_MAX = 40;
+
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContext('2d');
+  const tooltip = document.getElementById('tooltip');
+
+  let grid = createEmptyGrid();
+  let running = false, timer = null, generation = 0;
+  let toroidal = true, birthCounter = 0;
+
+  let CELL = CELL_MIN;
+  let zoom = 1;
+
+  const genSpan    = document.getElementById('gen');
+  const popSpan    = document.getElementById('pop');
+  const densSpan   = document.getElementById('dens');
+  const maxAgeSpan = document.getElementById('maxAge');
+  const avgAgeSpan = document.getElementById('avgAge');
+  const stepBtn    = document.getElementById('stepBtn');
+  const toggleBtn  = document.getElementById('toggleBtn');
+  const zoomRange  = document.getElementById('zoomRange');
+  const zoomLabel  = document.getElementById('zoomLabel');
+
+  const bgCanvas = document.createElement('canvas');
+  const bgCtx = bgCanvas.getContext('2d');
+
+  // ---------- Zobrist-хэш для обнаружения стабилизации ----------
+  const ZOBRIST = new Uint32Array(ROWS * COLS);
+  for (let i = 0; i < ZOBRIST.length; i++) {
+    ZOBRIST[i] = (Math.random() * 0x100000000) >>> 0;
+  }
+
+  // hash -> { gen, snapshot } — snapshot нужен для контрольного сравнения
+  // при коллизии хэша (редко, но защищаемся).
+  const hashHistory = new Map();
+  let stabilized = false;
+
+  // ---------- Тост ----------
+  let toastTimer = null;
+  function showToast(msg, closable = true) {
+    const t = document.getElementById('toast');
+    t.innerHTML = closable
+      ? `${msg}<span class="toast-close" title="Закрыть">×</span>`
+      : msg;
+    if (closable) {
+      t.querySelector('.toast-close').addEventListener('click', () => {
+        t.classList.remove('visible');
+      });
+    }
+    t.classList.add('visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('visible'), 7000);
+  }
+
+  function createEmptyGrid() {
+    return Array.from({ length: ROWS }, () => new Array(COLS).fill(null));
+  }
+
+  function countNeighbors(g, r, c) {
+    let n = 0;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        let nr = r + dr, nc = c + dc;
+        if (toroidal) {
+          nr = (nr + ROWS) % ROWS;
+          nc = (nc + COLS) % COLS;
+        } else {
+          if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+        }
+        if (g[nr][nc]) n++;
+      }
+    }
+    return n;
+  }
+
+  // Хэш + население за один проход. Хэшируем только факт «жива» (без пола/stage).
+  function computeHashAndPop(g) {
+    let h = 0, pop = 0;
+    for (let r = 0; r < ROWS; r++) {
+      const row = g[r];
+      const base = r * COLS;
+      for (let c = 0; c < COLS; c++) {
+        if (row[c]) {
+          h ^= ZOBRIST[base + c];
+          pop++;
+        }
+      }
+    }
+    return { h: h >>> 0, pop };
+  }
+
+  // Снимок «жива/мертва» для контрольного сравнения при коллизии.
+  function snapshotOf(g) {
+    const snap = new Uint8Array(ROWS * COLS);
+    for (let r = 0; r < ROWS; r++) {
+      const row = g[r];
+      const base = r * COLS;
+      for (let c = 0; c < COLS; c++) {
+        if (row[c]) snap[base + c] = 1;
+      }
+    }
+    return snap;
+  }
+
+  function snapshotsEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  // Сброс истории стабилизации: очищаем и фиксируем текущее состояние как отправное.
+  function resetStability() {
+    hashHistory.clear();
+    stabilized = false;
+    const { h } = computeHashAndPop(grid);
+    hashHistory.set(h, { gen: generation, snapshot: snapshotOf(grid) });
+  }
+
+  // ---------- Адаптивность + масштаб ----------
+  function computeFitCell() {
+    const availW = window.innerWidth  - 40;
+    const availH = window.innerHeight - 330;
+    const byW = Math.floor(availW / COLS);
+    const byH = Math.floor(availH / ROWS);
+    return Math.max(4, Math.min(byW, byH));
+  }
+
+  function applyCanvasSize() {
+    const fit = computeFitCell();
+    const base = Math.max(CELL_MIN, fit);
+    CELL = Math.max(6, Math.min(CELL_MAX, Math.round(base * zoom)));
+
+    const w = COLS * CELL, h = ROWS * CELL;
+    canvas.width  = w;
+    canvas.height = h;
+    canvas.style.width  = w + 'px';
+    canvas.style.height = h + 'px';
+
+    rebuildBgCache();
+  }
+
+  function rebuildBgCache() {
+    const w = COLS * CELL, h = ROWS * CELL;
+    bgCanvas.width = w;
+    bgCanvas.height = h;
+    bgCtx.fillStyle = '#11111b';
+    bgCtx.fillRect(0, 0, w, h);
+
+    bgCtx.strokeStyle = 'rgba(69, 71, 90, 0.35)';
+    bgCtx.lineWidth = 1;
+    for (let c = 0; c <= COLS; c++) {
+      bgCtx.beginPath();
+      bgCtx.moveTo(c * CELL + 0.5, 0);
+      bgCtx.lineTo(c * CELL + 0.5, h);
+      bgCtx.stroke();
+    }
+    for (let r = 0; r <= ROWS; r++) {
+      bgCtx.beginPath();
+      bgCtx.moveTo(0, r * CELL + 0.5);
+      bgCtx.lineTo(w, r * CELL + 0.5);
+      bgCtx.stroke();
+    }
+  }
+
+  function setZoom(z) {
+    zoom = Math.max(0.5, Math.min(2, z));
+    zoomRange.value = Math.round(zoom * 100);
+    zoomLabel.textContent = Math.round(zoom * 100) + '%';
+    applyCanvasSize();
+    draw();
+  }
+
+  // ---------- Отрисовка + статистика ----------
+  function draw() {
+    ctx.drawImage(bgCanvas, 0, 0);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    let population = 0;
+    let maxAge = 0;
+    let sumAge = 0;
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = grid[r][c];
+        if (!cell) continue;
+        population++;
+        if (cell.age > maxAge) maxAge = cell.age;
+        sumAge += cell.age;
+
+        const x = c * CELL + CELL / 2;
+        const y = r * CELL + CELL / 2;
+        const n = countNeighbors(grid, r, c);
+        const willSurvive = (n === 2 || n === 3);
+
+        if (cell.stage === 'newborn') {
+          const color = willSurvive ? TINT_NEWBORN : TINT_NEWBORN_DIE;
+          const size = (CELL - 1) * NEWBORN_SCALE;
+          ctx.font = `${size}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(x, y, CELL * 0.45 * NEWBORN_SCALE, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillText(EMOJI_NEWBORN, x, y);
+        } else {
+          if (!willSurvive) {
+            ctx.font = `${CELL - 1}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+            ctx.fillStyle = TINT_DYING;
+            ctx.beginPath();
+            ctx.arc(x, y, CELL * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillText(EMOJI_DYING, x, y);
+          } else {
+            ctx.fillStyle = TINT_ADULT;
+            ctx.beginPath();
+            ctx.arc(x, y, CELL * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = `${CELL - 1}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+            ctx.fillText(cell.gender === 0 ? EMOJI_MALE : EMOJI_FEMALE, x, y);
+          }
+        }
+      }
+    }
+
+    if (maxAge > 0) {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = grid[r][c];
+          if (!cell || cell.age !== maxAge) continue;
+
+          const x = c * CELL + CELL / 2;
+          const y = r * CELL + CELL / 2;
+
+          ctx.fillStyle = TINT_ELDER;
+          ctx.beginPath();
+          ctx.arc(x, y, CELL * 0.48, 0, Math.PI * 2);
+          ctx.fill();
+
+          const emoji = cell.stage === 'newborn'
+            ? EMOJI_NEWBORN
+            : (cell.gender === 0 ? EMOJI_MALE : EMOJI_FEMALE);
+          ctx.font = `${CELL - 1}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+          ctx.fillText(emoji, x, y);
+
+          const crownSize = Math.max(6, CELL * 0.7);
+          ctx.font = `${crownSize}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+          ctx.fillText(EMOJI_CROWN, x, y - CELL * 0.55);
+        }
+      }
+    }
+
+    genSpan.textContent    = generation;
+    popSpan.textContent    = population;
+    densSpan.textContent   = (population / (ROWS * COLS) * 100).toFixed(1) + '%';
+    maxAgeSpan.textContent = maxAge;
+    avgAgeSpan.textContent = (population ? sumAge / population : 0).toFixed(1);
+  }
+
+  // ---------- Шаг ----------
+  function step() {
+    const next = createEmptyGrid();
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = grid[r][c];
+        const n = countNeighbors(grid, r, c);
+
+        if (cell) {
+          if (n === 2 || n === 3) {
+            next[r][c] = {
+              stage: 'alive',
+              gender: cell.gender,
+              age: cell.age + 1
+            };
+          }
+        } else {
+          if (n === 3) {
+            next[r][c] = {
+              stage: 'newborn',
+              gender: birthCounter++ % 2,
+              age: 0
+            };
+          }
+        }
+      }
+    }
+
+    grid = next;
+    generation++;
+
+    // Обнаружение стабилизации: хэш + население за один проход
+    const { h, pop } = computeHashAndPop(grid);
+
+    if (!stabilized) {
+      const prev = hashHistory.get(h);
+      if (prev) {
+        // Подозрение на цикл. Контрольное сравнение снимков — защита от коллизии.
+        const snap = snapshotOf(grid);
+        if (snapshotsEqual(prev.snapshot, snap)) {
+          stabilized = true;
+          const period = generation - prev.gen;
+          let msg;
+          if (pop === 0) {
+            msg = `Поле вымерло на ходу ${generation}`;
+          } else if (period === 1) {
+            msg = `Система стабилизировалась на ходу ${prev.gen} — неподвижная точка`;
+          } else {
+            msg = `Система стабилизировалась на ходу ${prev.gen} — цикл длиной ${period}`;
+          }
+          pause();
+          showToast(msg);
+        } else {
+          // Коллизия хэша (крайне редко). Обновляем запись на актуальную.
+          hashHistory.set(h, { gen: generation, snapshot: snap });
+        }
+      } else {
+        // Снимок делаем только при добавлении — это редкие O(N²) выделения,
+        // но зато поиск коллизии не требует пересчёта снимка на каждом шаге.
+        hashHistory.set(h, { gen: generation, snapshot: snapshotOf(grid) });
+      }
+    }
+
+    draw();
+  }
+
+  // ---------- Управление ----------
+  function start() {
+    if (running) return;
+    running = true;
+    toggleBtn.textContent = 'Пауза';
+    stepBtn.disabled = true;
+    timer = setInterval(step, DELAY);
+  }
+  function pause() {
+    running = false;
+    toggleBtn.textContent = 'Старт';
+    stepBtn.disabled = false;
+    clearInterval(timer);
+    timer = null;
+  }
+
+  toggleBtn.addEventListener('click', () => {
+    running ? pause() : start();
+  });
+
+  stepBtn.addEventListener('click', () => {
+    if (running) return;
+    hideTooltip();
+    step();
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    pause();
+    grid = createEmptyGrid();
+    generation = 0;
+    birthCounter = 0;
+    hideTooltip();
+    resetStability();
+    draw();
+  });
+
+  document.getElementById('randomBtn').addEventListener('click', () => {
+    pause();
+    grid = createEmptyGrid();
+    birthCounter = 0;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (Math.random() < 0.25) {
+          grid[r][c] = { stage: 'alive', gender: birthCounter++ % 2, age: 1 };
+        }
+      }
+    }
+    generation = 0;
+    hideTooltip();
+    resetStability();
+    draw();
+  });
+
+  document.getElementById('toroidalChk').addEventListener('change', (e) => {
+    toroidal = e.target.checked;
+    // Смена топологии меняет эволюцию — старая история неактуальна.
+    resetStability();
+  });
+
+  zoomRange.addEventListener('input', () => {
+    setZoom(zoomRange.value / 100);
+  });
+  document.getElementById('fitBtn').addEventListener('click', () => {
+    setZoom(1);
+  });
+
+  // ---------- Клавиатурные шорткаты ----------
+  window.addEventListener('keydown', (e) => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    switch (e.code) {
+      case 'Space':
+        e.preventDefault();
+        running ? pause() : start();
+        break;
+      case 'KeyN':
+      case 'ArrowRight':
+        e.preventDefault();
+        if (!running) { hideTooltip(); step(); }
+        break;
+      case 'KeyC':
+        e.preventDefault();
+        document.getElementById('clearBtn').click();
+        break;
+      case 'KeyR':
+        e.preventDefault();
+        document.getElementById('randomBtn').click();
+        break;
+      case 'KeyT': {
+        e.preventDefault();
+        const chk = document.getElementById('toroidalChk');
+        chk.checked = !chk.checked;
+        toroidal = chk.checked;
+        resetStability();
+        break;
+      }
+      case 'Equal':
+      case 'NumpadAdd':
+        e.preventDefault();
+        setZoom(zoom + 0.1);
+        break;
+      case 'Minus':
+      case 'NumpadSubtract':
+        e.preventDefault();
+        setZoom(zoom - 0.1);
+        break;
+      case 'Digit0':
+      case 'Numpad0':
+        e.preventDefault();
+        setZoom(1);
+        break;
+    }
+  });
+
+  function cellFromEvent(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+    return { c: Math.floor(x / CELL), r: Math.floor(y / CELL) };
+  }
+
+  // ---------- Легенда с причиной ----------
+  function cellLegend(r, c) {
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
+    const cell = grid[r][c];
+    const n = countNeighbors(grid, r, c);
+
+    if (!cell) {
+      if (n === 3) {
+        return {
+          color: '#96ff96',
+          title: 'Пусто — здесь родится клетка',
+          reason: 'Ровно 3 соседа — условие рождения.'
+        };
+      }
+      return {
+        color: 'transparent',
+        title: 'Пусто',
+        reason: n === 0
+          ? 'Соседей нет — рождения не будет (нужно 3).'
+          : `Соседей: ${n} — рождения не будет (нужно ровно 3).`
+      };
+    }
+
+    const willSurvive = (n === 2 || n === 3);
+
+    if (cell.stage === 'newborn') {
+      if (willSurvive) {
+        return {
+          color: '#96ff96',
+          title: 'Новорождённая — выживет',
+          reason: `Соседей: ${n} (2 или 3 — норма), вырастет во взрослую.`
+        };
+      }
+      return {
+        color: '#ff5a5a',
+        title: 'Новорождённая — родилась и умрёт',
+        reason: `Соседей: ${n} (нужно 2 или 3), погибнет, не вырастая.`
+      };
+    }
+
+    if (willSurvive) {
+      return {
+        color: '#ffdc50',
+        title: 'Взрослая — выживет',
+        reason: `Соседей: ${n} (2 или 3 — норма). ` +
+                (cell.gender === 0 ? 'Мужского пола 👨.' : 'Женского пола 👩.')
+      };
+    }
+
+    if (n < 2) {
+      return {
+        color: '#ff7878',
+        title: 'Взрослая — погибнет от одиночества',
+        reason: `Соседей: ${n} (нужно минимум 2), умрёт на следующем ходу.`
+      };
+    }
+    return {
+      color: '#ff7878',
+      title: 'Взрослая — погибнет от перенаселения',
+      reason: `Соседей: ${n} (допустимо максимум 3), умрёт на следующем ходу.`
+    };
+  }
+
+  function showTooltip(e, legend) {
+    tooltip.innerHTML =
+      `<div class="title"><span class="badge" style="background:${legend.color}"></span>${legend.title}</div>` +
+      `<div class="reason">${legend.reason}</div>`;
+    tooltip.classList.add('visible');
+    moveTooltip(e);
+  }
+
+  function moveTooltip(e) {
+    const offset = 14;
+    let left = e.clientX + offset;
+    let top = e.clientY + offset;
+    const rect = tooltip.getBoundingClientRect();
+    if (left + rect.width > window.innerWidth - 8) left = e.clientX - rect.width - offset;
+    if (top + rect.height > window.innerHeight - 8) top = e.clientY - rect.height - offset;
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = top + 'px';
+  }
+
+  function hideTooltip() {
+    tooltip.classList.remove('visible');
+  }
+
+  // ---------- Рисование мышью ----------
+  let painting = false, paintValue = 1;
+
+  function setCell(r, c, value) {
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
+    if (value === 1) {
+      if (!grid[r][c]) {
+        grid[r][c] = { stage: 'alive', gender: birthCounter++ % 2, age: 1 };
+      }
+    } else {
+      grid[r][c] = null;
+    }
+  }
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (e.button === 2) {
+      e.preventDefault();
+      const { r, c } = cellFromEvent(e);
+      const legend = cellLegend(r, c);
+      if (legend) showTooltip(e, legend);
+      return;
+    }
+    if (e.button !== 0) return;
+    const { r, c } = cellFromEvent(e);
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
+    hideTooltip();
+    painting = true;
+    paintValue = grid[r][c] ? 0 : 1;
+    // Ручное изменение сбрасывает историю стабилизации (один раз на жест).
+    stabilized = false;
+    hashHistory.clear();
+    setCell(r, c, paintValue);
+    draw();
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (tooltip.classList.contains('visible')) moveTooltip(e);
+    if (!painting) return;
+    const { r, c } = cellFromEvent(e);
+    setCell(r, c, paintValue);
+    draw();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (painting) {
+      painting = false;
+      // Фиксируем новое состояние как отправное для поиска цикла.
+      resetStability();
+    }
+  });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('mouseleave', hideTooltip);
+  window.addEventListener('mousedown', (e) => { if (e.target !== canvas) hideTooltip(); });
+
+  // ---------- Resize ----------
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      applyCanvasSize();
+      draw();
+    }, 100);
+  });
+
+  // ---------- Инициализация ----------
+  toroidal = document.getElementById('toroidalChk').checked;
+  stepBtn.disabled = false;
+  applyCanvasSize();
+  resetStability();
+  draw();
+})();
+</script>
+</body>
+</html>
