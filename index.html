@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Игра «Жизнь» (Джон Хортон Конвей)</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<!-- Не блокирует парсинг: скачивается параллельно, выполняется после DOM -->
+<script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 <style>
   :root {
     --bg:        #1e1e2e;
@@ -290,7 +291,6 @@
         try { tg.HapticFeedback.impactOccurred(style); } catch (e) {}
       };
 
-      // Ссылка на Википедию: в Telegram открываем во внешнем браузере через tg.openLink
       const wikiLink = document.querySelector('h1 a');
       if (wikiLink) {
         wikiLink.addEventListener('click', (e) => {
