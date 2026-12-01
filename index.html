@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Игра жизнь Конвея</title>
+<title>Игра «Жизнь» (Джон Хортон Конвей)</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
@@ -41,6 +41,17 @@
   body.tg-ready { min-height: var(--tg-viewport-stable-height, 100dvh); }
 
   h1 { font-size: 1.1rem; font-weight: 600; margin: 4px 0 8px; text-align: center; }
+  h1 a {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px dashed var(--accent);
+    transition: color 0.15s, border-color 0.15s;
+  }
+  h1 a:hover,
+  h1 a:active {
+    color: var(--accent-h);
+    border-bottom-color: var(--accent-h);
+  }
 
   .top {
     display: flex; flex-direction: column; align-items: center;
@@ -192,7 +203,7 @@
 </head>
 <body>
 
-<h1>Игра жизнь Конвея</h1>
+<h1>Игра «Жизнь» (<a href="https://ru.wikipedia.org/wiki/%D0%9A%D0%BE%D0%BD%D0%B2%D0%B5%D0%B9,_%D0%94%D0%B6%D0%BE%D0%BD_%D0%A5%D0%BE%D1%80%D1%82%D0%BE%D0%BD" target="_blank" rel="noopener noreferrer">Джон Хортон Конвей</a>)</h1>
 
 <div class="top">
   <div class="actions">
@@ -278,6 +289,17 @@
       window.__haptic = (style = 'light') => {
         try { tg.HapticFeedback.impactOccurred(style); } catch (e) {}
       };
+
+      // Ссылка на Википедию: в Telegram открываем во внешнем браузере через tg.openLink
+      const wikiLink = document.querySelector('h1 a');
+      if (wikiLink) {
+        wikiLink.addEventListener('click', (e) => {
+          if (tg.openLink) {
+            e.preventDefault();
+            tg.openLink(wikiLink.href);
+          }
+        });
+      }
     } catch (e) {
       console.warn('Telegram WebApp init error', e);
     }
