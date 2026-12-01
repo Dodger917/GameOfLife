@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Игра «Жизнь» (Джон Хортон Конвей)</title>
-<!-- Не блокирует парсинг: скачивается параллельно, выполняется после DOM -->
 <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 <style>
   :root {
@@ -129,6 +128,27 @@
     min-width: 38px; text-align: right;
     font-variant-numeric: tabular-nums; font-size: 0.8rem; color: var(--fg-dim);
   }
+
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 6px 12px;
+    justify-content: center; align-items: center;
+    margin-top: 8px; margin-bottom: 2px; max-width: 720px;
+  }
+  .legend-item {
+    display: flex; align-items: center; gap: 4px;
+  }
+  .legend-item canvas {
+    width: 22px; height: 22px;
+    background: transparent;
+    border: none;
+    border-radius: 3px;
+    cursor: default;
+  }
+  .legend-item .cap {
+    font-size: 0.6rem; color: var(--fg-dim);
+    line-height: 1.1; white-space: nowrap;
+  }
+
   .info {
     margin-top: 6px; font-size: 0.78rem; color: var(--fg-dim);
     text-align: center; line-height: 1.45; margin-bottom: 8px; max-width: 720px;
@@ -151,7 +171,11 @@
     display: inline-block; width: 10px; height: 10px;
     border-radius: 50%; margin-right: 6px; vertical-align: middle;
   }
-  #tooltip .title { white-space: nowrap; }
+  #tooltip .title { white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+  #tooltip .title canvas {
+    width: 18px; height: 18px; background: transparent;
+    border: none; border-radius: 2px;
+  }
   #tooltip .reason { margin-top: 3px; font-size: 0.74rem; color: var(--fg-dim); white-space: normal; }
   #tooltip .age {
     margin-top: 3px; font-size: 0.74rem; color: var(--fg-dim);
@@ -199,6 +223,9 @@
     .toggle input[type="range"] { width: 70px; }
     .info { font-size: 0.72rem; }
     .info .desktop-only { display: none; }
+    .legend { gap: 5px 9px; }
+    .legend-item canvas { width: 18px; height: 18px; }
+    .legend-item .cap { font-size: 0.54rem; }
   }
 </style>
 </head>
@@ -208,8 +235,8 @@
 
 <div class="top">
   <div class="actions">
-    <button id="toggleBtn">Старт</button>
     <button id="randomBtn" class="secondary">Случайное заполнение</button>
+    <button id="toggleBtn">Старт</button>
   </div>
   <div class="stats">
     <div class="stat"><span class="label">Поколение</span><span class="value" id="gen">0</span></div>
@@ -241,9 +268,10 @@
   <button id="fitBtn" title="Вписать поле в окно (сбросить масштаб)">Вписать</button>
 </div>
 
+<div class="legend" id="legend"></div>
+
 <div class="info">
   Клик по клетке — поставить/убрать жизнь. Правый клик — легенда с причиной и возрастом.<br>
-  👶 зелёная — новорождённая выживет · 👶 красная — родилась и умрёт · 👑 — самая старая клетка.<br>
   <span class="desktop-only">
     <kbd>Space</kbd> старт/пауза · <kbd>N</kbd>/<kbd>→</kbd> ход · <kbd>C</kbd> очистить · <kbd>R</kbd> рандом · <kbd>T</kbd> торическая · <kbd>G</kbd> сетка<br>
     <kbd>+</kbd>/<kbd>−</kbd> масштаб · <kbd>0</kbd> вписать
@@ -308,18 +336,16 @@
 
   // ---------- Константы ----------
   const COLS = 50, ROWS = 50, DELAY = 120;
-  const EMOJI_NEWBORN = '👶';
-  const EMOJI_MALE    = '👨';
-  const EMOJI_FEMALE  = '👩';
-  const EMOJI_DYING   = '👴';
-  const EMOJI_CROWN   = '👑';
 
   const TINT_NEWBORN     = 'rgba(150, 255, 150, 0.55)';
   const TINT_NEWBORN_DIE = 'rgba(255, 90, 90, 0.75)';
   const TINT_DYING       = 'rgba(255, 120, 120, 0.55)';
-  const TINT_ADULT       = 'rgba(255, 220, 80, 0.55)';
+  const TINT_ADULT       = 'rgba(255, 220, 80, 0.9)';
   const TINT_ELDER       = 'rgba(255, 215, 0, 0.9)';
   const NEWBORN_SCALE = 0.6;
+
+  const STAR_COLOR = '#11111b';
+  const CROWN_FALLBACK_CELL = 14;
 
   const CELL_MIN = 8;
   const CELL_MAX = 40;
@@ -332,7 +358,7 @@
   let running = false;
   let rafId = null, lastStepAt = 0;
   let generation = 0;
-  let toroidal = true, birthCounter = 0;
+  let toroidal = true;
   let showGrid = true;
 
   let CELL = CELL_MIN;
@@ -350,24 +376,6 @@
 
   const bgCanvas = document.createElement('canvas');
   const bgCtx = bgCanvas.getContext('2d', { alpha: false });
-
-  // ---------- Кэш эмодзи-спрайтов ----------
-  const emojiCache = new Map();
-  function getEmojiSprite(emoji, size) {
-    const key = emoji + '_' + size;
-    let c = emojiCache.get(key);
-    if (!c) {
-      c = document.createElement('canvas');
-      c.width = c.height = Math.max(2, Math.ceil(size * 1.25));
-      const cx = c.getContext('2d');
-      cx.font = `${size}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
-      cx.textAlign = 'center';
-      cx.textBaseline = 'middle';
-      cx.fillText(emoji, c.width / 2, c.height / 2);
-      emojiCache.set(key, c);
-    }
-    return c;
-  }
 
   // ---------- Zobrist ----------
   const ZOBRIST = new Uint32Array(ROWS * COLS);
@@ -490,7 +498,6 @@
     canvas.style.width  = w + 'px';
     canvas.style.height = h + 'px';
 
-    emojiCache.clear();
     rebuildBgCache();
   }
 
@@ -527,39 +534,67 @@
     draw();
   }
 
-  // ---------- Отрисовка одной клетки ----------
-  function paintCellAt(x, y, kind, gender) {
-    const r = CELL * 0.45;
+  // ---------- Звезда ----------
+  function drawStar(targetCtx, cx, cy, outerR, innerR, points, fill) {
+    targetCtx.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+      const r = (i % 2 === 0) ? outerR : innerR;
+      const a = -Math.PI / 2 + i * Math.PI / points;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) targetCtx.moveTo(x, y);
+      else targetCtx.lineTo(x, y);
+    }
+    targetCtx.closePath();
+    targetCtx.fillStyle = fill;
+    targetCtx.fill();
+  }
 
-    if (kind === 'newborn' || kind === 'newborn-die') {
-      ctx.fillStyle = kind === 'newborn' ? TINT_NEWBORN : TINT_NEWBORN_DIE;
-      ctx.beginPath();
-      ctx.arc(x, y, r * NEWBORN_SCALE, 0, Math.PI * 2);
-      ctx.fill();
-      if (CELL >= 10) {
-        const spr = getEmojiSprite(EMOJI_NEWBORN, CELL - 1);
-        ctx.drawImage(spr, x - spr.width / 2, y - spr.height / 2);
-      }
+  // ---------- Отрисовка одной клетки ----------
+  function paintCell(targetCtx, x, y, kind, cellSize, bgFill = null) {
+    const r = cellSize * 0.45;
+
+    if (bgFill) {
+      targetCtx.fillStyle = bgFill;
+      targetCtx.fillRect(x - cellSize / 2, y - cellSize / 2, cellSize, cellSize);
+    }
+
+    if (kind === 'newborn') {
+      targetCtx.fillStyle = TINT_NEWBORN;
+      targetCtx.beginPath();
+      targetCtx.arc(x, y, r * NEWBORN_SCALE, 0, Math.PI * 2);
+      targetCtx.fill();
+    } else if (kind === 'newborn-die') {
+      targetCtx.fillStyle = TINT_NEWBORN_DIE;
+      targetCtx.beginPath();
+      targetCtx.arc(x, y, r * NEWBORN_SCALE, 0, Math.PI * 2);
+      targetCtx.fill();
     } else if (kind === 'adult') {
-      ctx.fillStyle = TINT_ADULT;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-      if (CELL >= 10) {
-        const spr = getEmojiSprite(gender === 0 ? EMOJI_MALE : EMOJI_FEMALE, CELL - 1);
-        ctx.drawImage(spr, x - spr.width / 2, y - spr.height / 2);
-      }
+      targetCtx.fillStyle = TINT_ADULT;
+      targetCtx.beginPath();
+      targetCtx.arc(x, y, r, 0, Math.PI * 2);
+      targetCtx.fill();
+    } else if (kind === 'dying') {
+      targetCtx.fillStyle = TINT_DYING;
+      targetCtx.beginPath();
+      targetCtx.arc(x, y, cellSize * 0.45, 0, Math.PI * 2);
+      targetCtx.fill();
     } else if (kind === 'elder') {
-      ctx.fillStyle = TINT_ELDER;
-      ctx.beginPath();
-      ctx.arc(x, y, CELL * 0.48, 0, Math.PI * 2);
-      ctx.fill();
-      if (CELL >= 10) {
-        const spr = getEmojiSprite(gender === 0 ? EMOJI_MALE : EMOJI_FEMALE, CELL - 1);
-        ctx.drawImage(spr, x - spr.width / 2, y - spr.height / 2);
-        const crownSize = Math.max(6, CELL * 0.7);
-        const crown = getEmojiSprite(EMOJI_CROWN, crownSize);
-        ctx.drawImage(crown, x - crown.width / 2, y - CELL * 0.55 - crown.height / 2);
+      targetCtx.fillStyle = TINT_ELDER;
+      targetCtx.beginPath();
+      targetCtx.arc(x, y, cellSize * 0.48, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      if (cellSize >= CROWN_FALLBACK_CELL) {
+        const outerR = cellSize * 0.34;
+        const innerR = outerR * 0.45;
+        drawStar(targetCtx, x, y, outerR, innerR, 5, STAR_COLOR);
+      } else {
+        // Мелкий масштаб: тёмный круг внутри золотого (аналог звезды)
+        targetCtx.fillStyle = STAR_COLOR;
+        targetCtx.beginPath();
+        targetCtx.arc(x, y, cellSize * 0.26, 0, Math.PI * 2);
+        targetCtx.fill();
       }
     }
   }
@@ -580,6 +615,14 @@
         population++;
         if (cell.age > maxAge) maxAge = cell.age;
         sumAge += cell.age;
+      }
+    }
+
+    let crownGiven = false;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = grid[r][c];
+        if (!cell) continue;
 
         const x = c * CELL + CELL / 2;
         const y = r * CELL + CELL / 2;
@@ -587,32 +630,16 @@
         const willSurvive = (n === 2 || n === 3);
 
         if (cell.stage === 'newborn') {
-          paintCellAt(x, y, willSurvive ? 'newborn' : 'newborn-die', cell.gender);
+          paintCell(ctx, x, y, willSurvive ? 'newborn' : 'newborn-die', CELL);
         } else {
           if (!willSurvive) {
-            ctx.fillStyle = TINT_DYING;
-            ctx.beginPath();
-            ctx.arc(x, y, CELL * 0.45, 0, Math.PI * 2);
-            ctx.fill();
-            if (CELL >= 10) {
-              const spr = getEmojiSprite(EMOJI_DYING, CELL - 1);
-              ctx.drawImage(spr, x - spr.width / 2, y - spr.height / 2);
-            }
+            paintCell(ctx, x, y, 'dying', CELL);
+          } else if (!crownGiven && cell.age === maxAge && maxAge > 0) {
+            paintCell(ctx, x, y, 'elder', CELL);
+            crownGiven = true;
           } else {
-            paintCellAt(x, y, 'adult', cell.gender);
+            paintCell(ctx, x, y, 'adult', CELL);
           }
-        }
-      }
-    }
-
-    if (maxAge > 0) {
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-          const cell = grid[r][c];
-          if (!cell || cell.age !== maxAge) continue;
-          const x = c * CELL + CELL / 2;
-          const y = r * CELL + CELL / 2;
-          paintCellAt(x, y, 'elder', cell.gender);
         }
       }
     }
@@ -638,20 +665,54 @@
     const willSurvive = (n === 2 || n === 3);
 
     if (cell.stage === 'newborn') {
-      paintCellAt(x, y, willSurvive ? 'newborn' : 'newborn-die', cell.gender);
+      paintCell(ctx, x, y, willSurvive ? 'newborn' : 'newborn-die', CELL);
     } else {
       if (!willSurvive) {
-        ctx.fillStyle = TINT_DYING;
-        ctx.beginPath();
-        ctx.arc(x, y, CELL * 0.45, 0, Math.PI * 2);
-        ctx.fill();
-        if (CELL >= 10) {
-          const spr = getEmojiSprite(EMOJI_DYING, CELL - 1);
-          ctx.drawImage(spr, x - spr.width / 2, y - spr.height / 2);
-        }
+        paintCell(ctx, x, y, 'dying', CELL);
       } else {
-        paintCellAt(x, y, 'adult', cell.gender);
+        paintCell(ctx, x, y, 'adult', CELL);
       }
+    }
+  }
+
+  // ---------- Компактная легенда ----------
+  function buildLegend() {
+    const legend = document.getElementById('legend');
+    const ICON = 22;
+    const LEGEND_CELL = 20;
+
+    const scenes = [
+      { kind: 'newborn',     cap: 'новая выживет' },
+      { kind: 'newborn-die', cap: 'новая умрёт' },
+      { kind: 'adult',       cap: 'взрослая выживет' },
+      { kind: 'dying',       cap: 'взрослая погибнет' },
+      { kind: 'elder',       cap: 'старейшая' }
+    ];
+
+    legend.innerHTML = '';
+    for (const s of scenes) {
+      const item = document.createElement('div');
+      item.className = 'legend-item';
+
+      const c = document.createElement('canvas');
+      const dpr = window.devicePixelRatio || 1;
+      c.width = ICON * dpr;
+      c.height = ICON * dpr;
+      c.style.width = ICON + 'px';
+      c.style.height = ICON + 'px';
+
+      const cx = c.getContext('2d');
+      cx.clearRect(0, 0, c.width, c.height);
+      cx.scale(dpr, dpr);
+      paintCell(cx, ICON / 2, ICON / 2, s.kind, LEGEND_CELL, null);
+
+      const cap = document.createElement('div');
+      cap.className = 'cap';
+      cap.textContent = s.cap;
+
+      item.appendChild(c);
+      item.appendChild(cap);
+      legend.appendChild(item);
     }
   }
 
@@ -667,11 +728,11 @@
         const n = neighborCount[base + c];
         if (cell) {
           if (n === 2 || n === 3) {
-            next[r][c] = { stage: 'alive', gender: cell.gender, age: cell.age + 1 };
+            next[r][c] = { stage: 'alive', age: cell.age + 1 };
           }
         } else {
           if (n === 3) {
-            next[r][c] = { stage: 'newborn', gender: birthCounter++ % 2, age: 0 };
+            next[r][c] = { stage: 'newborn', age: 0 };
           }
         }
       }
@@ -751,7 +812,6 @@
     pause();
     grid = createEmptyGrid();
     generation = 0;
-    birthCounter = 0;
     hideTooltip();
     recomputeNeighbors();
     resetStability();
@@ -761,11 +821,10 @@
   document.getElementById('randomBtn').addEventListener('click', () => {
     pause();
     grid = createEmptyGrid();
-    birthCounter = 0;
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         if (Math.random() < 0.25) {
-          grid[r][c] = { stage: 'alive', gender: birthCounter++ % 2, age: 1 };
+          grid[r][c] = { stage: 'alive', age: 1 };
         }
       }
     }
@@ -866,7 +925,27 @@
     return { c: Math.floor(x / CELL), r: Math.floor(y / CELL) };
   }
 
-  // ---------- Легенда ----------
+  // ---------- Тултип ----------
+  function isElderCell(r, c) {
+    const cell = grid[r][c];
+    if (!cell) return false;
+    let maxAge = 0;
+    for (let rr = 0; rr < ROWS; rr++) {
+      for (let cc = 0; cc < COLS; cc++) {
+        const x = grid[rr][cc];
+        if (x && x.age > maxAge) maxAge = x.age;
+      }
+    }
+    if (maxAge <= 0 || cell.age !== maxAge) return false;
+    for (let rr = 0; rr < ROWS; rr++) {
+      for (let cc = 0; cc < COLS; cc++) {
+        const x = grid[rr][cc];
+        if (x && x.age === maxAge) return rr === r && cc === c;
+      }
+    }
+    return false;
+  }
+
   function cellLegend(r, c) {
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
     const cell = grid[r][c];
@@ -889,6 +968,13 @@
                     (cell.age === 0 ? ' (новорождённая)' : '') +
                     (cell.age === 1 ? ' (1 ход)' : '');
 
+    if (isElderCell(r, c)) {
+      return { color: '#ffd700', title: 'Старейшая', elder: true,
+               reason: `Соседей: ${n}. ` +
+                       (willSurvive ? 'Выживет на следующем ходу.' : 'Погибнет на следующем ходу.'),
+               age: ageText };
+    }
+
     if (cell.stage === 'newborn') {
       if (willSurvive) {
         return { color: '#96ff96', title: 'Новорождённая — выживет',
@@ -902,8 +988,7 @@
 
     if (willSurvive) {
       return { color: '#ffdc50', title: 'Взрослая — выживет',
-               reason: `Соседей: ${n} (2 или 3 — норма). ` +
-                       (cell.gender === 0 ? 'Мужского пола 👨.' : 'Женского пола 👩.'),
+               reason: `Соседей: ${n} (2 или 3 — норма).`,
                age: ageText };
     }
     if (n < 2) {
@@ -917,13 +1002,33 @@
   }
 
   function showTooltip(e, legend) {
-    let html =
-      `<div class="title"><span class="badge" style="background:${legend.color}"></span>${legend.title}</div>` +
-      `<div class="reason">${legend.reason}</div>`;
+    let html = '';
+    if (legend.elder) {
+      html += `<div class="title"><span class="badge" style="background:${legend.color}"></span><span>${legend.title}</span></div>`;
+    } else {
+      html += `<div class="title"><span class="badge" style="background:${legend.color}"></span>${legend.title}</div>`;
+    }
+    html += `<div class="reason">${legend.reason}</div>`;
     if (legend.age) {
       html += `<div class="age">${legend.age}</div>`;
     }
     tooltip.innerHTML = html;
+
+    if (legend.elder) {
+      const titleEl = tooltip.querySelector('.title');
+      const c = document.createElement('canvas');
+      const dpr = window.devicePixelRatio || 1;
+      const SZ = 18;
+      c.width = SZ * dpr;
+      c.height = SZ * dpr;
+      c.style.width = SZ + 'px';
+      c.style.height = SZ + 'px';
+      const cx = c.getContext('2d');
+      cx.scale(dpr, dpr);
+      paintCell(cx, SZ / 2, SZ / 2, 'elder', SZ, null);
+      titleEl.insertBefore(c, titleEl.firstChild);
+    }
+
     tooltip.classList.add('visible');
     moveTooltip(e);
   }
@@ -951,7 +1056,7 @@
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return false;
     if (value === 1) {
       if (!grid[r][c]) {
-        grid[r][c] = { stage: 'alive', gender: birthCounter++ % 2, age: 1 };
+        grid[r][c] = { stage: 'alive', age: 1 };
         return true;
       }
     } else {
@@ -1074,6 +1179,7 @@
   toroidal = document.getElementById('toroidalChk').checked;
   showGrid = document.getElementById('gridChk').checked;
   stepBtn.disabled = false;
+  buildLegend();
   applyCanvasSize();
   recomputeNeighbors();
   resetStability();
